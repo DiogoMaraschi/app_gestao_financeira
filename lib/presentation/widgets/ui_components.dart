@@ -109,12 +109,7 @@ class TransactionTile extends StatelessWidget {
           color: color.withOpacity(.10),
           borderRadius: BorderRadius.circular(14),
         ),
-        child: Center(
-          child: Text(
-            _emoji(tx.category),
-            style: const TextStyle(fontSize: 21),
-          ),
-        ),
+        child: Icon(Icons.category_outlined, color: color),
       ),
       title: Text(
         tx.description,
@@ -131,19 +126,6 @@ class TransactionTile extends StatelessWidget {
     );
   }
 
-  String _emoji(String category) => switch (category) {
-    'Moradia' => '🏠',
-    'Alimentação' => '🍽️',
-    'Transporte' => '🚗',
-    'Saúde' => '💊',
-    'Lazer' => '🎮',
-    'Salário' => '💼',
-    'Academia' => '🏋️',
-    'Gasolina' => '⛽',
-    'Manutenção veículo' => '🔧',
-    'Viagem' => '✈️',
-    _ => '✨',
-  };
 }
 
 class PrimaryButton extends StatelessWidget {

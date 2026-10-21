@@ -106,7 +106,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                         .map(
                           (item) => DropdownMenuItem(
                             value: item.id,
-                            child: Text('${item.emoji} ${item.name}'),
+                            child: Text(item.name),
                           ),
                         )
                         .toList(),

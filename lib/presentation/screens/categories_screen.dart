@@ -53,11 +53,9 @@ class CategoriesScreen extends StatelessWidget {
                                   color: category.color.withOpacity(.12),
                                   borderRadius: BorderRadius.circular(14),
                                 ),
-                                child: Center(
-                                  child: Text(
-                                    category.emoji,
-                                    style: const TextStyle(fontSize: 22),
-                                  ),
+                                child: Icon(
+                                  Icons.category_outlined,
+                                  color: category.color,
                                 ),
                               ),
                               const SizedBox(width: 12),
@@ -91,111 +89,100 @@ class CategoriesScreen extends StatelessWidget {
   );
 
   Future<void> _addCategory(BuildContext context) async {
-    final controller = TextEditingController();
-    var emoji = '✨';
-    const emojis = [
-      '✨',
-      '🏠',
-      '🍽️',
-      '🚗',
-      '💊',
-      '🎮',
-      '💼',
-      '🏋️',
-      '⛽',
-      '🔧',
-      '✈️',
-      '💻',
-    ];
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      builder:
-          (sheetContext) => StatefulBuilder(
-            builder:
-                (sheetContext, setSheetState) => Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    24,
-                    24,
-                    24,
-                    MediaQuery.viewInsetsOf(sheetContext).bottom + 24,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Nova categoria',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: controller,
-                        autofocus: true,
-                        textCapitalization: TextCapitalization.sentences,
-                        decoration: const InputDecoration(
-                          labelText: 'Nome da categoria',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        children:
-                            emojis
-                                .map(
-                                  (item) => ChoiceChip(
-                                    label: Text(item),
-                                    selected: emoji == item,
-                                    onSelected:
-                                        (_) =>
-                                            setSheetState(() => emoji = item),
-                                  ),
-                                )
-                                .toList(),
-                      ),
-                      const SizedBox(height: 16),
-                      PrimaryButton(
-                        label: 'Adicionar',
-                        onPressed: () async {
-                          final name = controller.text.trim();
-                          if (name.isEmpty) return;
-                          final finance = context.read<FinanceController>();
-                          final category = FinanceCategory(
-                            id: null,
-                            name: name,
-                            type: TransactionType.expense,
-                            emoji: emoji,
-                            color: AppColors.primary,
-                          );
-                          try {
-                            await finance.createCategory(category);
-                            if (sheetContext.mounted)
-                              Navigator.pop(sheetContext);
-                          } catch (error) {
-                            if (sheetContext.mounted)
-                              ScaffoldMessenger.of(sheetContext).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Não foi possível adicionar: $error',
-                                  ),
-                                ),
-                              );
-                          }
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-          ),
+      builder: (_) => const _AddCategorySheet(),
     );
-    controller.dispose();
+  }
+}
+
+class _AddCategorySheet extends StatefulWidget {
+  const _AddCategorySheet();
+
+  @override
+  State<_AddCategorySheet> createState() => _AddCategorySheetState();
+}
+
+class _AddCategorySheetState extends State<_AddCategorySheet> {
+  final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(
+      24,
+      24,
+      24,
+      MediaQuery.viewInsetsOf(context).bottom + 24,
+    ),
+    child: Form(
+      key: _formKey,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Nova categoria',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: _nameController,
+            autofocus: true,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              labelText: 'Nome da categoria',
+              border: OutlineInputBorder(),
+            ),
+            validator:
+                (value) =>
+                    value == null || value.trim().isEmpty
+                        ? 'Informe o nome da categoria'
+                        : null,
+          ),
+          const SizedBox(height: 16),
+          PrimaryButton(
+            label: _saving ? 'Salvando...' : 'Adicionar',
+            onPressed: _saving ? null : _save,
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() => _saving = true);
+    final category = FinanceCategory(
+      id: null,
+      name: _nameController.text.trim(),
+      type: TransactionType.expense,
+      color: AppColors.primary,
+    );
+
+    try {
+      await context.read<FinanceController>().createCategory(category);
+      if (mounted) Navigator.pop(context);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível adicionar: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 }

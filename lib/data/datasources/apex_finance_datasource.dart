@@ -149,7 +149,6 @@ class ApexFinanceDataSource {
               id: _integer(_value(row, ['id_categoria', 'id'])),
               name: '${_value(row, ['nome']) ?? ''}',
               type: TransactionType.expense,
-              emoji: '🏷️',
               color: AppColors.primary,
               active: true,
             );
