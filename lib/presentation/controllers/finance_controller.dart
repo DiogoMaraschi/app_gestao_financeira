@@ -3,18 +3,26 @@ import '../../domain/entities/finance_category.dart';
 import '../../domain/entities/finance_transaction.dart';
 import '../../domain/entities/payment_type.dart';
 import '../../domain/usecases/categories/add_category.dart';
+import '../../domain/usecases/categories/delete_category.dart';
 import '../../domain/usecases/categories/get_categories.dart';
+import '../../domain/usecases/categories/update_category.dart';
 import '../../domain/usecases/preferences/get_preferences.dart';
 import '../../domain/usecases/preferences/save_preference.dart';
 import '../../domain/usecases/transactions/get_transactions.dart';
+import '../../domain/usecases/transactions/delete_transaction.dart';
 import '../../domain/usecases/transactions/save_transaction.dart';
+import '../../domain/usecases/transactions/update_transaction.dart';
 
 class FinanceController extends ChangeNotifier {
   FinanceController({
     required this.getTransactions,
     required this.saveTransaction,
+    required this.updateTransaction,
+    required this.deleteTransaction,
     required this.getCategories,
     required this.addCategory,
+    required this.updateCategory,
+    required this.deleteCategory,
     required this.getPreferences,
     required this.savePreference,
     required this.loadPaymentTypes,
@@ -23,8 +31,12 @@ class FinanceController extends ChangeNotifier {
 
   final GetTransactions getTransactions;
   final SaveTransaction saveTransaction;
+  final UpdateTransaction updateTransaction;
+  final DeleteTransaction deleteTransaction;
   final GetCategories getCategories;
   final AddCategory addCategory;
+  final UpdateCategory updateCategory;
+  final DeleteCategory deleteCategory;
   final GetPreferences getPreferences;
   final SavePreference savePreference;
   final Future<List<PaymentType>> Function() loadPaymentTypes;
@@ -85,8 +97,28 @@ class FinanceController extends ChangeNotifier {
     await initialize();
   }
 
+  Future<void> update(FinanceTransaction transaction) async {
+    await updateTransaction(transaction);
+    await initialize();
+  }
+
+  Future<void> removeTransaction(String id) async {
+    await deleteTransaction(id);
+    await initialize();
+  }
+
   Future<void> createCategory(FinanceCategory category) async {
     await addCategory(category);
+    await initialize();
+  }
+
+  Future<void> renameCategory(FinanceCategory category) async {
+    await updateCategory(category);
+    await initialize();
+  }
+
+  Future<void> removeCategory(int id) async {
+    await deleteCategory(id);
     await initialize();
   }
 

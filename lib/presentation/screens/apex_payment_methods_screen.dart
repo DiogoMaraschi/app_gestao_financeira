@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/config/apex_config.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/datasources/apex_payment_methods_datasource.dart';
 import '../../data/models/apex_payment_method.dart';
+import '../controllers/finance_controller.dart';
+import '../widgets/name_input_dialog.dart';
 import '../widgets/ui_components.dart';
 
 class ApexPaymentMethodsScreen extends StatefulWidget {
@@ -59,37 +62,15 @@ class _ApexPaymentMethodsScreenState extends State<ApexPaymentMethodsScreen> {
   }
 
   Future<void> _add() async {
-    final controller = TextEditingController();
     final name = await showDialog<String>(
       context: context,
       builder:
-          (dialogContext) => AlertDialog(
-            title: const Text('Novo método de pagamento'),
-            content: TextField(
-              controller: controller,
-              autofocus: true,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                labelText: 'Nome',
-                hintText: 'Ex.: Cartão de Crédito',
-              ),
-              onSubmitted:
-                  (value) => Navigator.pop(dialogContext, value.trim()),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('Cancelar'),
-              ),
-              FilledButton(
-                onPressed:
-                    () => Navigator.pop(dialogContext, controller.text.trim()),
-                child: const Text('Salvar'),
-              ),
-            ],
+          (_) => const NameInputDialog(
+            title: 'Novo método de pagamento',
+            label: 'Nome',
+            textCapitalization: TextCapitalization.words,
           ),
     );
-    controller.dispose();
     if (name == null || name.isEmpty || !mounted) return;
 
     setState(() {
@@ -101,6 +82,86 @@ class _ApexPaymentMethodsScreenState extends State<ApexPaymentMethodsScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Método de pagamento cadastrado.')),
+      );
+      await _load();
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _delete(ApexPaymentMethod method) async {
+    final id = method.id;
+    if (id == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder:
+          (dialogContext) => AlertDialog(
+            title: const Text('Excluir tipo de pagamento?'),
+            content: Text(
+              'Deseja excluir o tipo de pagamento "${method.name}"?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Excluir'),
+              ),
+            ],
+          ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _working = true;
+      _error = null;
+    });
+    try {
+      await _api.deletePaymentMethod(id);
+      if (!mounted) return;
+      await context.read<FinanceController>().initialize();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Tipo de pagamento excluído.')),
+      );
+      await _load();
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _edit(ApexPaymentMethod method) async {
+    final id = method.id;
+    if (id == null) return;
+    final name = await showDialog<String>(
+      context: context,
+      builder:
+          (_) => NameInputDialog(
+            title: 'Editar tipo de pagamento',
+            label: 'Nome',
+            initialValue: method.name,
+            textCapitalization: TextCapitalization.words,
+          ),
+    );
+    if (name == null || name.isEmpty || name == method.name || !mounted) return;
+
+    setState(() {
+      _working = true;
+      _error = null;
+    });
+    try {
+      await _api.updatePaymentMethod(id, name);
+      if (!mounted) return;
+      await context.read<FinanceController>().initialize();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Tipo de pagamento atualizado.')),
       );
       await _load();
     } catch (error) {
@@ -180,6 +241,27 @@ class _ApexPaymentMethodsScreenState extends State<ApexPaymentMethodsScreen> {
                             method.status == null
                                 ? null
                                 : Text('Status: ${method.status}'),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'Editar tipo de pagamento',
+                              onPressed:
+                                  _working || method.id == null
+                                      ? null
+                                      : () => _edit(method),
+                              icon: const Icon(Icons.edit_outlined),
+                            ),
+                            IconButton(
+                              tooltip: 'Excluir tipo de pagamento',
+                              onPressed:
+                                  _working || method.id == null
+                                      ? null
+                                      : () => _delete(method),
+                              icon: const Icon(Icons.delete_outline),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   if (_working)

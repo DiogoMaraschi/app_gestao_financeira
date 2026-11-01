@@ -3,8 +3,10 @@ import 'package:provider/provider.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../domain/entities/finance_transaction.dart';
 import '../controllers/finance_controller.dart';
 import '../widgets/ui_components.dart';
+import 'add_transaction_screen.dart';
 
 class TransactionDetailScreen extends StatelessWidget {
   const TransactionDetailScreen({super.key, required this.transactionId});
@@ -25,7 +27,22 @@ class TransactionDetailScreen extends StatelessWidget {
       }
       final transaction = matches.first;
       return Scaffold(
-        appBar: AppBar(title: const Text('Detalhes da despesa')),
+        appBar: AppBar(
+          title: const Text('Detalhes da despesa'),
+          actions: [
+            IconButton(
+              tooltip: 'Editar despesa',
+              onPressed: () => _editTransaction(context, transaction),
+              icon: const Icon(Icons.edit_outlined),
+            ),
+            IconButton(
+              tooltip: 'Excluir despesa',
+              onPressed:
+                  () => _deleteTransaction(context, state, transaction.id),
+              icon: const Icon(Icons.delete_outline),
+            ),
+          ],
+        ),
         body: ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -79,6 +96,63 @@ class TransactionDetailScreen extends StatelessWidget {
       );
     },
   );
+
+  Future<void> _editTransaction(
+    BuildContext context,
+    FinanceTransaction transaction,
+  ) async {
+    await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AddTransactionScreen(transaction: transaction),
+      ),
+    );
+  }
+
+  Future<void> _deleteTransaction(
+    BuildContext context,
+    FinanceController state,
+    String id,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder:
+          (dialogContext) => AlertDialog(
+            title: const Text('Excluir despesa?'),
+            content: const Text(
+              'Deseja excluir esta despesa?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Excluir'),
+              ),
+            ],
+          ),
+    );
+    if (confirmed != true || !context.mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await state.removeTransaction(id);
+      if (!context.mounted) return;
+      Navigator.pop(context);
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Despesa excluída.')),
+      );
+    } catch (error, stackTrace) {
+      debugPrint('Falha ao excluir despesa $id: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      if (!context.mounted) return;
+      messenger.showSnackBar(
+        SnackBar(content: Text('Não foi possível excluir: $error')),
+      );
+    }
+  }
 
   Widget _detail(String label, String value) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 9),

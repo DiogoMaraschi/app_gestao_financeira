@@ -3,11 +3,15 @@ import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../domain/entities/finance_transaction.dart';
+import '../../domain/entities/finance_category.dart';
+import '../../domain/entities/payment_type.dart';
 import '../controllers/finance_controller.dart';
 import '../widgets/ui_components.dart';
 
 class AddTransactionScreen extends StatefulWidget {
-  const AddTransactionScreen({super.key});
+  const AddTransactionScreen({super.key, this.transaction});
+
+  final FinanceTransaction? transaction;
   @override
   State<AddTransactionScreen> createState() => _AddTransactionScreenState();
 }
@@ -30,6 +34,22 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   bool saving = false;
 
   @override
+  void initState() {
+    super.initState();
+    final transaction = widget.transaction;
+    if (transaction == null) return;
+    amount.text = transaction.amount.toStringAsFixed(2);
+    description.text = transaction.description;
+    paidAmount.text = transaction.paidAmount?.toStringAsFixed(2) ?? '';
+    categoryId = transaction.categoryId;
+    paymentTypeId = transaction.paymentTypeId;
+    dueDate = transaction.dueDate ?? transaction.date;
+    competenceMonth = transaction.competenceMonth ?? transaction.date;
+    paymentDate = transaction.paymentDate;
+    paid = transaction.paymentDate != null;
+  }
+
+  @override
   void dispose() {
     amount.dispose();
     description.dispose();
@@ -42,18 +62,49 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     builder: (context, state, _) {
       final categories =
           state.categories.where((item) => item.type == type).toList();
+      final initialTransaction = widget.transaction;
+      final selectedCategoryAvailable = categories.any(
+        (item) => item.id == categoryId,
+      );
+      final categoryOptions =
+          !selectedCategoryAvailable &&
+                  initialTransaction?.categoryId == categoryId &&
+                  categoryId != null
+              ? [
+                FinanceCategory(
+                  id: categoryId,
+                  name: initialTransaction!.category,
+                  type: type,
+                  color: AppColors.primary,
+                  active: false,
+                ),
+                ...categories,
+              ]
+              : categories;
+      final paymentTypes = [...state.paymentTypes];
+      if (paymentTypeId != null &&
+          !paymentTypes.any((item) => item.id == paymentTypeId)) {
+        paymentTypes.add(
+          PaymentType(
+            id: paymentTypeId!,
+            name: initialTransaction?.paymentType ?? 'Forma atual',
+          ),
+        );
+      }
       if (categoryId != null &&
-          !categories.any((item) => item.id == categoryId))
+          !categoryOptions.any((item) => item.id == categoryId))
         categoryId = null;
       return Scaffold(
-        appBar: AppBar(title: const Text('Nova despesa')),
+        appBar: AppBar(
+          title: Text(widget.transaction == null ? 'Nova despesa' : 'Editar despesa'),
+        ),
         body: Form(
           key: form,
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              const Text(
-                'Nova despesa',
+                Text(
+                widget.transaction == null ? 'Nova despesa' : 'Editar despesa',
                 style: TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 16),
@@ -102,7 +153,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                   border: OutlineInputBorder(),
                 ),
                 items:
-                    categories
+                    categoryOptions
                         .map(
                           (item) => DropdownMenuItem(
                             value: item.id,
@@ -123,7 +174,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                     border: OutlineInputBorder(),
                   ),
                   items:
-                      state.paymentTypes
+                    paymentTypes
                           .map(
                             (item) => DropdownMenuItem(
                               value: item.id,
@@ -155,18 +206,26 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Já foi pago?'),
                   value: paid,
+                  subtitle:
+                      widget.transaction?.paymentDate != null
+                          ? const Text(
+                            'O status de pagamento não pode ser removido nesta edição.',
+                          )
+                          : null,
                   onChanged:
-                      (value) => setState(() {
-                        paid = value;
-                        if (value) {
-                          paymentDate ??= DateTime.now();
-                          if (paidAmount.text.isEmpty) {
-                            paidAmount.text = amount.text;
-                          }
-                        } else {
-                          paymentDate = null;
-                        }
-                      }),
+                      widget.transaction?.paymentDate != null
+                          ? null
+                          : (value) => setState(() {
+                            paid = value;
+                            if (value) {
+                              paymentDate ??= DateTime.now();
+                              if (paidAmount.text.isEmpty) {
+                                paidAmount.text = amount.text;
+                              }
+                            } else {
+                              paymentDate = null;
+                            }
+                          }),
                 ),
                 if (paid) ...[
                   _dateField(
@@ -195,7 +254,12 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               ],
               const SizedBox(height: 20),
               PrimaryButton(
-                label: saving ? 'Salvando...' : 'Salvar movimentação',
+                label:
+                    saving
+                        ? 'Salvando...'
+                        : widget.transaction == null
+                        ? 'Salvar movimentação'
+                        : 'Salvar alterações',
                 color: AppColors.expense,
                 onPressed: saving ? null : () => _save(state),
               ),
@@ -246,11 +310,26 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     try {
       final category = state.categories.firstWhere(
         (item) => item.id == categoryId,
+        orElse:
+            () => FinanceCategory(
+              id: categoryId,
+              name:
+                  widget.transaction?.category ??
+                  (throw StateError('A categoria selecionada não foi encontrada.')),
+              type: type,
+              color: AppColors.primary,
+              active: false,
+            ),
       );
       final amountValue = _parseMoney(amount.text)!;
-      await state.save(
-        FinanceTransaction(
-          id: '',
+      final selectedPaymentTypes =
+          state.paymentTypes.where((item) => item.id == paymentTypeId);
+      final selectedPaymentTypeName =
+          selectedPaymentTypes.isEmpty
+              ? widget.transaction?.paymentType
+              : selectedPaymentTypes.first.name;
+      final updatedOrNewTransaction = FinanceTransaction(
+          id: widget.transaction?.id ?? '',
           type: type,
           description: description.text.trim(),
           category: category.name,
@@ -262,17 +341,22 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
             competenceMonth.month,
           ),
           paymentTypeId: type == TransactionType.expense ? paymentTypeId : null,
+          paymentType: selectedPaymentTypeName,
           dueDate: dueDate,
           paymentDate:
               type == TransactionType.expense && paid ? paymentDate : null,
           paidAmount:
               type == TransactionType.expense && paid
                   ? (_parseMoney(paidAmount.text, allowZero: true) ??
-                      amountValue)
+                      (widget.transaction?.paidAmount ?? amountValue))
                   : null,
-        ),
-      );
-      if (mounted) Navigator.pop(context);
+        );
+      if (widget.transaction == null) {
+        await state.save(updatedOrNewTransaction);
+      } else {
+        await state.update(updatedOrNewTransaction);
+      }
+      if (mounted) Navigator.pop(context, true);
     } catch (error) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(

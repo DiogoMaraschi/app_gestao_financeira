@@ -15,10 +15,20 @@ class FinanceRepositoryImpl implements FinanceRepository {
   Future<int> saveTransaction(FinanceTransaction transaction) =>
       dataSource.saveTransaction(transaction);
   @override
+  Future<void> updateTransaction(FinanceTransaction transaction) =>
+      dataSource.updateTransaction(transaction);
+  @override
+  Future<void> deleteTransaction(String id) => dataSource.deleteTransaction(id);
+  @override
   Future<List<FinanceCategory>> getCategories() => dataSource.getCategories();
   @override
   Future<int> addCategory(FinanceCategory category) =>
       dataSource.addCategory(category);
+  @override
+  Future<void> updateCategory(FinanceCategory category) =>
+      dataSource.updateCategory(category);
+  @override
+  Future<void> deleteCategory(int id) => dataSource.deleteCategory(id);
   @override
   Future<List<PaymentType>> getPaymentTypes() => dataSource.getPaymentTypes();
   @override

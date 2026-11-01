@@ -19,18 +19,8 @@ class ApexPaymentMethod {
     }
 
     return ApexPaymentMethod(
-      name:
-          findValue(['nome', 'name', 'descricao', 'description']) ??
-          'Forma de pagamento sem nome',
-      id: findValue([
-        'id',
-        'id_tipopag',
-        'id_tipo_pagamento',
-        'id_tipo_pag',
-        'id_tip_pag',
-        'id_tipopagamento',
-        'codigo',
-      ]),
+      name: findValue(['name']) ?? 'Forma de pagamento sem nome',
+      id: findValue(['payment_type_id', 'id']),
       status: findValue(['status']),
     );
   }

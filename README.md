@@ -18,7 +18,10 @@ O aplicativo lê `APEX_CLIENT_ID` e `APEX_CLIENT_SECRET` por `--dart-define` e u
 ## Endpoints usados
 
 - OAuth: `POST /ords/projeto_integrador/oauth/token` com Basic Auth e `grant_type=client_credentials`.
-- Consultas e inclusões: `/financeiro/itempagamento`, `/financeiro/categoria`, `/financeiro/competencia` e `/financeiro/tipopag`.
+- Consultas e inclusões: `/financeiro/payment_item`, `/financeiro/category`, `/financeiro/period` e `/financeiro/payment_type`.
+- Atualizações (PUT): `/financeiro/payment_item/:payment_item_id`, `/financeiro/category/:category_id` e `/financeiro/payment_type/:payment_type_id`. O app oferece edição de despesas, categorias e tipos de pagamento; períodos continuam gerenciados automaticamente.
+- Exclusões lógicas (DELETE): `/financeiro/payment_item/:payment_item_id`, `/financeiro/category/:category_id` e `/financeiro/payment_type/:payment_type_id`. A API marca `STATUS = 'I'`; o app não apaga fisicamente os registros.
+- Períodos são criados e gerenciados automaticamente pelo app; a rota DELETE de `/financeiro/period/:period_id` não é exposta na interface.
 
 ## Estrutura
 

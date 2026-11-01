@@ -1,5 +1,3 @@
-import 'package:flutter/material.dart';
-
 import '../../core/config/apex_config.dart';
 import '../../core/theme/app_theme.dart';
 import '../../domain/entities/finance_category.dart';
@@ -15,10 +13,10 @@ class ApexFinanceDataSource {
 
   static const _base =
       'https://oracleapex.com/ords/projeto_integrador/financeiro';
-  static final _itemsUri = Uri.parse('$_base/itempagamento');
-  static final _categoriesUri = Uri.parse('$_base/categoria');
-  static final _competencesUri = Uri.parse('$_base/competencia');
-  static final _paymentTypesUri = Uri.parse('$_base/tipopag');
+  static final _itemsUri = Uri.parse('$_base/payment_item');
+  static final _categoriesUri = Uri.parse('$_base/category');
+  static final _competencesUri = Uri.parse('$_base/period');
+  static final _paymentTypesUri = Uri.parse('$_base/payment_type');
 
   final ApexApiClient _client;
   final Map<String, String> _preferences = {};
@@ -48,48 +46,47 @@ class ApexFinanceDataSource {
     }
 
     return _rows(results[0]).map((row) {
-        final id = _value(row, ['id_item_pagamento', 'id']);
-        final categoryId = _integer(_value(row, ['cod_categoria']));
-        final competenceId = _integer(_value(row, ['cod_competencia']));
-        final paymentTypeId = _integer(_value(row, ['cod_tipo_pagamento']));
-        final competenceDate = _date(
-          _value(
-            competences.firstWhere(
-              (item) =>
-                  '${_value(item, ['id_competencia', 'id'])}' ==
-                  '$competenceId',
-              orElse: () => <String, dynamic>{},
-            ),
-            ['competencia'],
-          ),
+        final id = _value(row, ['payment_item_id', 'id']);
+        final categoryId = _integer(_value(row, ['category_id']));
+        final competenceId = _integer(_value(row, ['period_id']));
+        final paymentTypeId = _integer(_value(row, ['payment_type_id']));
+        final period = competences.firstWhere(
+          (item) => '${_value(item, ['period_id', 'id'])}' == '$competenceId',
+          orElse: () => <String, dynamic>{},
         );
+        final competenceDate =
+            _date(_value(row, ['period_date'])) ??
+            _date(_value(period, ['period_date']));
         return FinanceTransaction(
           id: '$id',
           type: TransactionType.expense,
-          description: '${_value(row, ['descricao']) ?? ''}',
+          description: '${_value(row, ['description']) ?? ''}',
           category:
+              _value(row, ['category_name'])?.toString() ??
               nameFor(
                 categories,
                 categoryId,
-                ['id_categoria', 'id'],
-                ['nome'],
+                ['category_id', 'id'],
+                ['name'],
               ) ??
               'Categoria',
           categoryId: categoryId,
           competenceId: competenceId,
           competenceMonth: competenceDate,
           paymentTypeId: paymentTypeId,
-          paymentType: nameFor(
-            paymentTypes,
-            paymentTypeId,
-            ['id_tipo_pagamento', 'id_tipo_pag', 'id_tipopag', 'id'],
-            ['nome'],
-          ),
-          date: _date(_value(row, ['data_vencimento'])) ?? DateTime.now(),
-          dueDate: _date(_value(row, ['data_vencimento'])),
-          paymentDate: _date(_value(row, ['data_pagamento'])),
-          amount: _number(_value(row, ['valor'])),
-          paidAmount: _nullableNumber(_value(row, ['valor_pagamento'])),
+          paymentType:
+              nameFor(
+                paymentTypes,
+                paymentTypeId,
+                ['payment_type_id', 'id'],
+                ['name'],
+              ) ??
+              _value(row, ['payment_type_name'])?.toString(),
+          date: _date(_value(row, ['due_date'])) ?? DateTime.now(),
+          dueDate: _date(_value(row, ['due_date'])),
+          paymentDate: _date(_value(row, ['payment_date'])),
+          amount: _number(_value(row, ['amount'])),
+          paidAmount: _nullableNumber(_value(row, ['payment_amount'])),
         );
       }).toList()
       ..sort((a, b) => b.date.compareTo(a.date));
@@ -105,16 +102,16 @@ class ApexFinanceDataSource {
     var competence = _findByMonth(competences, competenceKey);
     if (competence == null) {
       await _client.post(_competencesUri, {
-        'competencia': _datePayload(competenceKey),
+        'period_date': _datePayload(competenceKey),
         'status': 'A',
-        'usuario': apexUsername,
+        'created_by': apexUsername,
       });
       _catalogsFuture = null;
       competences = _rows(await _client.get(_competencesUri));
       competence = _findByMonth(competences, competenceKey);
     }
     final competenceId = _integer(
-      _value(competence ?? {}, ['id_competencia', 'id']),
+      _value(competence ?? {}, ['period_id', 'id']),
     );
     if (competenceId == null) {
       throw const ApexApiException(
@@ -122,21 +119,70 @@ class ApexFinanceDataSource {
       );
     }
     final payload = <String, Object?>{
-      'cod_categoria': transaction.categoryId,
-      'cod_competencia': competenceId,
-      'cod_tipo_pagamento': transaction.paymentTypeId,
-      'descricao': transaction.description,
-      'valor': transaction.amount,
-      'data_vencimento': _datePayload(transaction.dueDate ?? transaction.date),
-      'data_pagamento':
+      'category_id': transaction.categoryId,
+      'period_id': competenceId,
+      'payment_type_id': transaction.paymentTypeId,
+      'description': transaction.description,
+      'amount': transaction.amount,
+      'due_date': _datePayload(transaction.dueDate ?? transaction.date),
+      'payment_date':
           transaction.paymentDate == null
               ? null
               : _datePayload(transaction.paymentDate!),
-      'valor_pagamento': transaction.paidAmount,
-      'usuario': apexUsername,
+      'payment_amount': transaction.paidAmount,
+      'created_by': apexUsername,
     };
     await _client.post(_itemsUri, payload);
     return -1;
+  }
+
+  Future<void> updateTransaction(FinanceTransaction transaction) async {
+    if (transaction.id.isEmpty) {
+      throw const ApexApiException('A despesa não possui um ID válido.');
+    }
+    if (transaction.type != TransactionType.expense) {
+      throw const ApexApiException('O MVP conectado ao APEX aceita despesas.');
+    }
+
+    final competenceDate = transaction.competenceMonth ?? transaction.date;
+    final competenceKey = DateTime(competenceDate.year, competenceDate.month);
+    var periods = _rows(await _client.get(_competencesUri));
+    var period = _findByMonth(periods, competenceKey);
+    if (period == null) {
+      await _client.post(_competencesUri, {
+        'period_date': _datePayload(competenceKey),
+        'status': 'A',
+        'created_by': apexUsername,
+      });
+      _catalogsFuture = null;
+      periods = _rows(await _client.get(_competencesUri));
+      period = _findByMonth(periods, competenceKey);
+    }
+    final periodId = _integer(_value(period ?? {}, ['period_id', 'id']));
+    if (periodId == null || transaction.categoryId == null) {
+      throw const ApexApiException(
+        'Não foi possível identificar a categoria ou competência da despesa.',
+      );
+    }
+
+    await _client.put(_resourceUri(_itemsUri, transaction.id), {
+      'category_id': transaction.categoryId,
+      'period_id': periodId,
+      'payment_type_id': transaction.paymentTypeId,
+      'description': transaction.description,
+      'amount': transaction.amount,
+      'due_date': _datePayload(transaction.dueDate ?? transaction.date),
+      'payment_date':
+          transaction.paymentDate == null
+              ? null
+              : _datePayload(transaction.paymentDate!),
+      'payment_amount': transaction.paidAmount,
+      'status': 'A',
+    });
+  }
+
+  Future<void> deleteTransaction(String id) async {
+    await _client.delete(_resourceUri(_itemsUri, id));
   }
 
   Future<List<FinanceCategory>> getCategories() async =>
@@ -146,8 +192,8 @@ class ApexFinanceDataSource {
           )
           .map((row) {
             return FinanceCategory(
-              id: _integer(_value(row, ['id_categoria', 'id'])),
-              name: '${_value(row, ['nome']) ?? ''}',
+              id: _integer(_value(row, ['category_id', 'id'])),
+              name: '${_value(row, ['name']) ?? ''}',
               type: TransactionType.expense,
               color: AppColors.primary,
               active: true,
@@ -158,12 +204,29 @@ class ApexFinanceDataSource {
 
   Future<int> addCategory(FinanceCategory category) async {
     await _client.post(_categoriesUri, {
-      'nome': category.name,
+      'name': category.name,
       'status': 'A',
-      'usuario': apexUsername,
+      'created_by': apexUsername,
     });
     _catalogsFuture = null;
     return -1;
+  }
+
+  Future<void> updateCategory(FinanceCategory category) async {
+    final id = category.id;
+    if (id == null) {
+      throw const ApexApiException('A categoria não possui um ID válido.');
+    }
+    await _client.put(_resourceUri(_categoriesUri, '$id'), {
+      'name': category.name,
+      'status': 'A',
+    });
+    _catalogsFuture = null;
+  }
+
+  Future<void> deleteCategory(int id) async {
+    await _client.delete(_resourceUri(_categoriesUri, '$id'));
+    _catalogsFuture = null;
   }
 
   Future<List<PaymentType>> getPaymentTypes() async =>
@@ -173,17 +236,8 @@ class ApexFinanceDataSource {
           )
           .map(
             (row) => PaymentType(
-              id:
-                  _integer(
-                    _value(row, [
-                      'id_tipo_pagamento',
-                      'id_tipo_pag',
-                      'id_tipopag',
-                      'id',
-                    ]),
-                  ) ??
-                  0,
-              name: '${_value(row, ['nome']) ?? ''}',
+              id: _integer(_value(row, ['payment_type_id', 'id'])) ?? 0,
+              name: '${_value(row, ['name']) ?? ''}',
             ),
           )
           .toList()
@@ -191,9 +245,9 @@ class ApexFinanceDataSource {
 
   Future<void> addPaymentType(String name) async {
     await _client.post(_paymentTypesUri, {
-      'nome': name,
+      'name': name,
       'status': 'A',
-      'usuario': apexUsername,
+      'created_by': apexUsername,
     });
     _catalogsFuture = null;
   }
@@ -252,7 +306,7 @@ class ApexFinanceDataSource {
     DateTime month,
   ) {
     for (final row in rows) {
-      final date = _date(_value(row, ['competencia']));
+      final date = _date(_value(row, ['period_date']));
       if (date != null && date.year == month.year && date.month == month.month)
         return row;
     }
@@ -261,6 +315,9 @@ class ApexFinanceDataSource {
 
   String _datePayload(DateTime date) =>
       '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
+  Uri _resourceUri(Uri collection, String id) =>
+      collection.replace(path: '${collection.path}/${Uri.encodeComponent(id)}');
 
   Future<_ApexCatalogs> _catalogs() async {
     final current = _catalogsFuture;

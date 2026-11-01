@@ -16,7 +16,7 @@ class ApexPaymentMethodsDataSource {
     'https://oracleapex.com/ords/projeto_integrador/oauth/token',
   );
   static final Uri _paymentTypesUri = Uri.parse(
-    'https://oracleapex.com/ords/projeto_integrador/financeiro/tipopag',
+    'https://oracleapex.com/ords/projeto_integrador/financeiro/payment_type',
   );
 
   final String clientId;
@@ -47,9 +47,35 @@ class ApexPaymentMethodsDataSource {
     final response = await _client.post(
       _paymentTypesUri,
       headers: _jsonHeaders(token),
-      body: jsonEncode({'nome': name, 'status': 'A', 'usuario': username}),
+      body: jsonEncode({'name': name, 'status': 'A', 'created_by': username}),
     );
     _throwIfFailed(response.statusCode, _decode(response.body));
+  }
+
+  Future<void> updatePaymentMethod(String id, String name) async {
+    final token = await _getToken();
+    final uri = _paymentTypesUri.replace(
+      path: '${_paymentTypesUri.path}/${Uri.encodeComponent(id)}',
+    );
+    final response = await _client.put(
+      uri,
+      headers: _jsonHeaders(token),
+      body: jsonEncode({'name': name, 'status': 'A'}),
+    );
+    final body = _decode(response.body);
+    _throwIfFailed(response.statusCode, body);
+    _throwIfUpdateFailed(body);
+  }
+
+  Future<void> deletePaymentMethod(String id) async {
+    final token = await _getToken();
+    final uri = _paymentTypesUri.replace(
+      path: '${_paymentTypesUri.path}/${Uri.encodeComponent(id)}',
+    );
+    final response = await _client.delete(uri, headers: _jsonHeaders(token));
+    final body = _decode(response.body);
+    _throwIfFailed(response.statusCode, body);
+    _throwIfDeleteFailed(body);
   }
 
   Map<String, String> _jsonHeaders(String token) => {
@@ -112,6 +138,40 @@ class ApexPaymentMethodsDataSource {
       }
     }
     throw ApexApiException('A API respondeu com erro HTTP $statusCode.');
+  }
+
+  void _throwIfDeleteFailed(dynamic body) {
+    if (body is! Map) return;
+    String? status;
+    String? message;
+    for (final entry in body.entries) {
+      final key = entry.key.toString().toLowerCase();
+      if (key == 'status') {
+        status = entry.value?.toString();
+      } else if (['mensagem_real', 'message', 'detail'].contains(key)) {
+        message = entry.value?.toString();
+      }
+    }
+    if (status != null && status.toLowerCase() != 'sucesso_exclusao') {
+      throw ApexApiException(message ?? status);
+    }
+  }
+
+  void _throwIfUpdateFailed(dynamic body) {
+    if (body is! Map) return;
+    String? status;
+    String? message;
+    for (final entry in body.entries) {
+      final key = entry.key.toString().toLowerCase();
+      if (key == 'status') {
+        status = entry.value?.toString();
+      } else if (['mensagem_real', 'message', 'detail'].contains(key)) {
+        message = entry.value?.toString();
+      }
+    }
+    if (status != null && status.toLowerCase() != 'sucesso_atualizacao') {
+      throw ApexApiException(message ?? status);
+    }
   }
 
   List<dynamic> _rows(dynamic body) {

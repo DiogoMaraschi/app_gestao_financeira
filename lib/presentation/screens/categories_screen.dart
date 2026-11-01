@@ -4,6 +4,7 @@ import '../../core/theme/app_theme.dart';
 import '../../domain/entities/finance_category.dart';
 import '../../domain/entities/finance_transaction.dart';
 import '../controllers/finance_controller.dart';
+import '../widgets/name_input_dialog.dart';
 import '../widgets/ui_components.dart';
 
 class CategoriesScreen extends StatelessWidget {
@@ -79,6 +80,24 @@ class CategoriesScreen extends StatelessWidget {
                                   ],
                                 ),
                               ),
+                              IconButton(
+                                tooltip: 'Editar categoria',
+                                onPressed:
+                                    category.id == null
+                                        ? null
+                                        : () =>
+                                            _editCategory(context, category),
+                                icon: const Icon(Icons.edit_outlined),
+                              ),
+                              IconButton(
+                                tooltip: 'Excluir categoria',
+                                onPressed:
+                                    category.id == null
+                                        ? null
+                                        : () =>
+                                            _deleteCategory(context, category),
+                                icon: const Icon(Icons.delete_outline),
+                              ),
                             ],
                           ),
                         ),
@@ -97,6 +116,87 @@ class CategoriesScreen extends StatelessWidget {
       ),
       builder: (_) => const _AddCategorySheet(),
     );
+  }
+
+  Future<void> _editCategory(
+    BuildContext context,
+    FinanceCategory category,
+  ) async {
+    final name = await showDialog<String>(
+      context: context,
+      builder:
+          (_) => NameInputDialog(
+            title: 'Editar categoria',
+            label: 'Nome da categoria',
+            initialValue: category.name,
+          ),
+    );
+    if (name == null || name.isEmpty || name == category.name || !context.mounted)
+      return;
+
+    try {
+      await context.read<FinanceController>().renameCategory(
+        FinanceCategory(
+          id: category.id,
+          name: name,
+          type: category.type,
+          color: category.color,
+          active: category.active,
+        ),
+      );
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Categoria atualizada.')),
+      );
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Não foi possível atualizar: $error')),
+      );
+    }
+  }
+
+  Future<void> _deleteCategory(
+    BuildContext context,
+    FinanceCategory category,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder:
+          (dialogContext) => AlertDialog(
+            title: const Text('Excluir categoria?'),
+            content: Text(
+              'Deseja excluir a categoria "${category.name}"?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Excluir'),
+              ),
+            ],
+          ),
+    );
+    if (confirmed != true || !context.mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await context.read<FinanceController>().removeCategory(category.id!);
+      if (!context.mounted) return;
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Categoria excluída.')),
+      );
+    } catch (error, stackTrace) {
+      debugPrint('Falha ao excluir categoria ${category.id}: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      if (!context.mounted) return;
+      messenger.showSnackBar(
+        SnackBar(content: Text('Não foi possível excluir: $error')),
+      );
+    }
   }
 }
 

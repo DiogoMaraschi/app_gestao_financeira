@@ -33,6 +33,75 @@ class ApexApiClient {
     return _decodeResponse(response);
   }
 
+  Future<dynamic> put(Uri uri, Map<String, Object?> data) async {
+    final response = await _client.put(
+      uri,
+      headers: await _headers(),
+      body: jsonEncode(data),
+    );
+    final body = _decodeResponse(response);
+    if (body is Map) {
+      Object? rawStatus;
+      for (final entry in body.entries) {
+        if (entry.key.toString().toLowerCase() == 'status') {
+          rawStatus = entry.value;
+          break;
+        }
+      }
+      final status = rawStatus?.toString();
+      if (status != null && status.toLowerCase() != 'sucesso_atualizacao') {
+        final message = body.entries
+            .where(
+              (entry) => [
+                'mensagem_real',
+                'message',
+                'detail',
+              ].contains(entry.key.toString().toLowerCase()),
+            )
+            .map((entry) => entry.value?.toString())
+            .firstWhere(
+              (value) => value != null && value.isNotEmpty,
+              orElse: () => status,
+            );
+        throw ApexApiException(message ?? status);
+      }
+    }
+    return body;
+  }
+
+  Future<void> delete(Uri uri) async {
+    final headers = await _headers();
+    headers.remove('Content-Type');
+    final response = await _client.delete(uri, headers: headers);
+    final body = _decodeResponse(response);
+    if (body is Map) {
+      Object? rawStatus;
+      for (final entry in body.entries) {
+        if (entry.key.toString().toLowerCase() == 'status') {
+          rawStatus = entry.value;
+          break;
+        }
+      }
+      final status = rawStatus?.toString();
+      if (status != null && status.toLowerCase() != 'sucesso_exclusao') {
+        final message = body.entries
+            .where(
+              (entry) => [
+                'mensagem_real',
+                'message',
+                'detail',
+              ].contains(entry.key.toString().toLowerCase()),
+            )
+            .map((entry) => entry.value?.toString())
+            .firstWhere(
+              (value) => value != null && value.isNotEmpty,
+              orElse: () => status,
+            );
+        throw ApexApiException(message ?? status);
+      }
+    }
+  }
+
   Future<Map<String, String>> _headers() async => {
     'Authorization': 'Bearer ${await _getToken()}',
     'Content-Type': 'application/json',
