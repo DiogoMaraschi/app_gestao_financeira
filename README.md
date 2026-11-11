@@ -13,7 +13,9 @@ O MVP permite consultar e cadastrar dados. Receitas ficam fora desta versão, po
 
 ## Configuração
 
-O aplicativo lê `APEX_CLIENT_ID` e `APEX_CLIENT_SECRET` por `--dart-define` e usa `APEX_USERNAME` para preencher o usuário das inclusões (padrão `danyel_pinheiro`). Configure as três variáveis na configuração de execução/build do Flutter; variáveis salvas no Postman não são compartilhadas automaticamente com o aplicativo. Não grave credenciais no código-fonte.
+Para facilitar a execução deste MVP, `apex_config.dart` inclui valores padrão para o OAuth APEX; assim, após clonar o repositório, basta abrir o projeto no Android Studio e executar o app. `APEX_USERNAME` usa `danyel_pinheiro` por padrão. Valores passados por `--dart-define` substituem os padrões.
+
+Essas credenciais são de desenvolvimento e ficam visíveis no código-fonte e no aplicativo compilado. Não reutilize essas chaves em produção; para uma publicação real, a autenticação deve passar por um serviço de backend que mantenha o segredo fora do app.
 
 ## Endpoints usados
 
